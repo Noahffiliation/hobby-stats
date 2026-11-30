@@ -3,6 +3,9 @@
 	"version": "3.0.0",
 	"private": true,
 	"type": "module",
+	"engines": {
+		"node": ">=24.0.0"
+	},
 	"scripts": {
 		"dev": "node --watch src/server/index.js",
 		"build": "node --check src/server/index.js",

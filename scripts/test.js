@@ -22,7 +22,7 @@ function collectTests(dir) {
 collectTests(path.resolve("tests"));
 testFiles.sort((a, b) => a.localeCompare(b));
 
-const nodeArgs = ["--test"];
+const nodeArgs = ["--test", "--test-timeout=10000"];
 
 if (enableWatch) {
 	nodeArgs.push("--watch");

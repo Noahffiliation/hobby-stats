@@ -31,6 +31,10 @@ updates:
       docker-dependencies:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: "node"
+        versions:
+          - ">=25"
 
   - package-ecosystem: "github-actions"
     directory: "/"

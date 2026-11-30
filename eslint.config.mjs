@@ -8,6 +8,10 @@ export default [
     rules: {
       complexity: ["error", 12],
       "no-nested-ternary": "error",
+      "no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      eqeqeq: ["error", "always"],
+      "no-var": "error",
+      "prefer-const": "error",
     },
   },
   {
