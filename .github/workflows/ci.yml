@@ -33,7 +33,7 @@ jobs:
       contents: read
       packages: write
       security-events: write
-    uses: Noahffiliation/.github/.github/workflows/reusable-node-ci.yml@b8fbea46f50522c847aaf4a3070b3ffddb30c8a5 # v1.3.28
+    uses: Noahffiliation/.github/.github/workflows/reusable-node-ci.yml@8c35bf642204805656c920dacf5b977361c655d0 # v1.3.29
     with:
       node-version: "24.19.0"
       run-build: false
