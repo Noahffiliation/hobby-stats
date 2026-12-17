@@ -21,6 +21,8 @@ export async function initMoviesPage(
 		tablistId: "movies-tabs",
 		loadingMessage: "Loading movies...",
 		errorMessage: "Unable to load movie data. Please try again later.",
+		watchlistEmptyMessage: "No movies in watchlist.",
+		recentEmptyMessage: "No recently watched movies found.",
 		fetchProfile: () => api.getTraktProfile(),
 		fetchWatchlist: () => api.getWatchlistMovies(),
 		fetchRecent: () => api.getRecentMovies(),

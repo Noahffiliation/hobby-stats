@@ -273,6 +273,7 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 				}),
 				getWatchlistMovies: async () => [
 					{ movie: { title: "First Added", ids: { trakt: 99 } } },
+					{ type: "show", show: { title: "Mismatched Show" } },
 					{ movie: { title: "No Id Movie" } },
 					{
 						movie: {
@@ -348,6 +349,7 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 				getTraktProfile: async () => null,
 				getWatchlistShows: async () => [
 					{ show: { title: "Show A", ids: { trakt: 42 } } },
+					{ type: "movie", movie: { title: "Mismatched Movie" } },
 					{ show: { title: "Show No Id" } },
 					{ show: { title: "Show B", year: 2024, ids: { slug: "show-b" } } },
 				],

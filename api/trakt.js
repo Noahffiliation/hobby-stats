@@ -1,5 +1,9 @@
 import { DEFAULT_BROWSER_UA } from "../src/lib/mal-utils.js";
 import { jsonError, jsonOk } from "../src/lib/response.js";
+import {
+	getTraktAccessToken,
+	getTraktClientId,
+} from "../src/lib/trakt-auth.js";
 
 const DIRECT_ENDPOINTS = new Map([
 	["stats", "stats"],
@@ -8,8 +12,11 @@ const DIRECT_ENDPOINTS = new Map([
 ]);
 
 const PAGINATED_ENDPOINTS = new Map([
-	["watchlist-movies", "watchlist/movies/released"],
-	["watchlist-shows", "watchlist/shows/released"],
+	[
+		"watchlist-movies",
+		{ path: "watchlist/movies/released", mediaKey: "movie" },
+	],
+	["watchlist-shows", { path: "watchlist/shows/released", mediaKey: "show" }],
 ]);
 
 export function getTraktUsername() {
@@ -20,25 +27,44 @@ export function getTraktUsername() {
 	);
 }
 
-export function getTraktHeaders() {
-	const apiKey =
-		process.env.TRAKT_API_KEY || process.env.NEXT_PUBLIC_TRAKT_API_KEY || "";
-	return {
+export function getTraktHeaders(accessToken) {
+	const headers = {
 		"Content-Type": "application/json",
 		"trakt-api-version": "2",
-		"trakt-api-key": apiKey,
+		"trakt-api-key": getTraktClientId(),
 		"User-Agent": DEFAULT_BROWSER_UA,
 	};
+	if (accessToken) {
+		headers.Authorization = `Bearer ${accessToken}`;
+	}
+	return headers;
+}
+
+async function fetchTraktUrl(url) {
+	const token = await getTraktAccessToken();
+	let response = await fetch(url, {
+		method: "GET",
+		headers: getTraktHeaders(token),
+	});
+
+	if (response.status === 401 && token) {
+		const refreshedToken = await getTraktAccessToken({
+			forceRefresh: true,
+			failedToken: token,
+		});
+		response = await fetch(url, {
+			method: "GET",
+			headers: getTraktHeaders(refreshedToken),
+		});
+	}
+
+	return response;
 }
 
 async function fetchTrakt(endpointPath) {
 	const username = encodeURIComponent(getTraktUsername());
-	const response = await fetch(
+	const response = await fetchTraktUrl(
 		`https://api.trakt.tv/users/${username}/${endpointPath}`,
-		{
-			method: "GET",
-			headers: getTraktHeaders(),
-		},
 	);
 
 	if (!response.ok) {
@@ -48,14 +74,16 @@ async function fetchTrakt(endpointPath) {
 	return response;
 }
 
-async function fetchTraktPaginated(endpointPath) {
+function filterWatchlistItems(items, mediaKey, sortHow) {
+	const filtered = items.filter((item) => Boolean(item?.[mediaKey]));
+	return sortHow?.toLowerCase() === "desc" ? filtered.toReversed() : filtered;
+}
+
+async function fetchTraktPaginated(endpointPath, mediaKey) {
 	const username = encodeURIComponent(getTraktUsername());
 	const limit = 250;
 	const baseUrl = `https://api.trakt.tv/users/${username}/${endpointPath}`;
-	const response = await fetch(`${baseUrl}?limit=${limit}&page=1`, {
-		method: "GET",
-		headers: getTraktHeaders(),
-	});
+	const response = await fetchTraktUrl(`${baseUrl}?limit=${limit}&page=1`);
 
 	if (!response.ok) {
 		throw new Error(`Failed to fetch Trakt paginated: ${endpointPath}`);
@@ -63,19 +91,19 @@ async function fetchTraktPaginated(endpointPath) {
 
 	const pageCountHeader = response.headers.get("X-Pagination-Page-Count");
 	const pageCount = pageCountHeader ? Number.parseInt(pageCountHeader, 10) : 1;
+	const sortHow = response.headers.get("X-Sort-How");
 	let allItems = await response.json();
 
 	if (pageCount > 1) {
 		const promises = [];
 		for (let p = 2; p <= pageCount; p++) {
 			promises.push(
-				fetch(`${baseUrl}?limit=${limit}&page=${p}`, {
-					method: "GET",
-					headers: getTraktHeaders(),
-				}).then(async (res) => {
-					if (!res.ok) throw new Error(`Failed to fetch page ${p}`);
-					return res.json();
-				}),
+				fetchTraktUrl(`${baseUrl}?limit=${limit}&page=${p}`).then(
+					async (res) => {
+						if (!res.ok) throw new Error(`Failed to fetch page ${p}`);
+						return res.json();
+					},
+				),
 			);
 		}
 		const remainingPages = await Promise.all(promises);
@@ -84,7 +112,22 @@ async function fetchTraktPaginated(endpointPath) {
 		}
 	}
 
-	return allItems;
+	return filterWatchlistItems(allItems, mediaKey, sortHow);
+}
+
+async function fetchWatchedShowsCount() {
+	const res = await fetchTrakt("watched/shows?limit=1&page=1");
+	if (res.headers.get("X-Visitor-Depth")) {
+		const statsRes = await fetchTrakt("stats");
+		const stats = await statsRes.json();
+		if (typeof stats?.shows?.watched === "number") {
+			return stats.shows.watched;
+		}
+	}
+	const itemCountHeader = res.headers.get("X-Pagination-Item-Count");
+	return itemCountHeader
+		? Number.parseInt(itemCountHeader, 10)
+		: (await res.json()).length;
 }
 
 export async function GET(request) {
@@ -107,18 +150,18 @@ export async function GET(request) {
 			return jsonOk(await res.json());
 		}
 
-		const paginatedPath = PAGINATED_ENDPOINTS.get(endpoint);
-		if (paginatedPath) {
-			return jsonOk(await fetchTraktPaginated(paginatedPath));
+		const paginatedConfig = PAGINATED_ENDPOINTS.get(endpoint);
+		if (paginatedConfig) {
+			return jsonOk(
+				await fetchTraktPaginated(
+					paginatedConfig.path,
+					paginatedConfig.mediaKey,
+				),
+			);
 		}
 
 		if (endpoint === "watched-shows") {
-			const res = await fetchTrakt("watched/shows?limit=1&page=1");
-			const itemCountHeader = res.headers.get("X-Pagination-Item-Count");
-			const count = itemCountHeader
-				? Number.parseInt(itemCountHeader, 10)
-				: (await res.json()).length;
-			return jsonOk({ count });
+			return jsonOk({ count: await fetchWatchedShowsCount() });
 		}
 
 		return jsonError("Invalid or missing endpoint parameter", 400);

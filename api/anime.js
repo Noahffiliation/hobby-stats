@@ -1,8 +1,4 @@
-import {
-	DEFAULT_BROWSER_UA,
-	getMalUsername,
-	parseMalProfileCounts,
-} from "../src/lib/mal-utils.js";
+import { fetchMalListByStatus, getMalUsername } from "../src/lib/mal-utils.js";
 import { jsonError, jsonOk } from "../src/lib/response.js";
 import { resolveOriginUrl } from "../src/lib/url-utils.js";
 
@@ -24,44 +20,20 @@ function mapBaseAnime(item) {
 }
 
 export async function GET() {
-	const username = encodeURIComponent(getMalUsername());
-	const headers = {
-		"User-Agent": DEFAULT_BROWSER_UA,
-		Accept: "application/json, text/javascript, */*; q=0.01",
-	};
+	const rawUsername = getMalUsername();
+	const username = encodeURIComponent(rawUsername);
 
 	try {
-		const [ptwRes, compRes, profileRes] = await Promise.all([
-			fetch(
-				`https://myanimelist.net/animelist/${username}/load.json?offset=0&status=6`,
-				{ headers },
-			),
-			fetch(
-				`https://myanimelist.net/animelist/${username}/load.json?offset=0&status=2`,
-				{ headers },
-			),
-			fetch(`https://myanimelist.net/profile/${username}`, { headers }),
+		const [ptwData, compData] = await Promise.all([
+			fetchMalListByStatus(rawUsername, 6),
+			fetchMalListByStatus(rawUsername, 2),
 		]);
 
-		if (ptwRes.ok && compRes.ok) {
-			const [ptwData, compData] = await Promise.all([
-				ptwRes.json(),
-				compRes.json(),
-			]);
-
-			let totalCompleted = compData.length;
-			let totalPlanToWatch = ptwData.length;
-
-			if (profileRes.ok) {
-				const parsed = parseMalProfileCounts(await profileRes.text());
-				totalCompleted = parsed.completed ?? totalCompleted;
-				totalPlanToWatch = parsed.planToWatch ?? totalPlanToWatch;
-			}
-
+		if (ptwData !== null && compData !== null) {
 			return jsonOk({
 				profileUrl: `${MAL_ORIGIN}/profile/${username}`,
-				totalPlanToWatch,
-				totalCompleted,
+				totalPlanToWatch: ptwData.length,
+				totalCompleted: compData.length,
 				planToWatch: ptwData.map(mapBaseAnime),
 				completed: compData.map((item) => ({
 					...mapBaseAnime(item),

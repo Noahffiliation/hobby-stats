@@ -27,6 +27,17 @@ docker compose up --build
 
 Deploy directly to Vercel with zero build step (`public/` static pages + `api/*.js` Web-standard serverless functions).
 
+### Trakt OAuth (Full Watchlist)
+
+Trakt limits unauthenticated public watchlist requests to the 25 newest combined items (`X-Visitor-Depth: 25`). To fetch your full movie and TV watchlists with automatic 24-hour token rotation across Vercel and local/Docker:
+
+1. Add `TRAKT_API_KEY`, `TRAKT_CLIENT_SECRET`, and Upstash/Vercel KV REST credentials (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`) to `.env` / `.env.local` and your Vercel project settings.
+2. Run the one-time device login script to authorize your Trakt account and seed KV:
+
+```bash
+npm run trakt:auth
+```
+
 ## Built Using <a name = "built_using"></a>
 
 - [HTML5](https://developer.mozilla.org/en-US/docs/Web/HTML)

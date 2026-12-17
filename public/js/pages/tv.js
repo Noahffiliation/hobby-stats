@@ -23,6 +23,8 @@ export async function initTvPage(doc = globalThis.document, api = defaultApi) {
 		tablistId: "tv-tabs",
 		loadingMessage: "Loading TV shows...",
 		errorMessage: "Unable to load TV data. Please try again later.",
+		watchlistEmptyMessage: "No TV shows in watchlist.",
+		recentEmptyMessage: "No recently watched episodes found.",
 		fetchProfile: () => api.getTraktProfile(),
 		fetchWatchlist: () => api.getWatchlistShows(),
 		fetchRecent: () => api.getRecentEpisodes(),

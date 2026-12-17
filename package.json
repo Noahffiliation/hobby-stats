@@ -15,7 +15,8 @@
 		"format-check": "prettier --check .",
 		"test": "node scripts/test.js",
 		"test:watch": "node scripts/test.js --watch",
-		"test:coverage": "node scripts/test.js --coverage"
+		"test:coverage": "node scripts/test.js --coverage",
+		"trakt:auth": "node scripts/trakt-auth.js"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.39.5",

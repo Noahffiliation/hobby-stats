@@ -439,31 +439,44 @@ export async function runWatchlistRecentPage(doc, config) {
 				config.fetchProfile(),
 			]);
 			updateProfileLink(doc, profileRes?.profileUrl);
-			const watchlist = watchlistRes.toReversed();
+			const watchlist = watchlistRes
+				.filter((item) => Boolean(config.getWatchlistMedia(item)))
+				.toReversed();
 			els.tabs.setTabCounts({
 				watchlist: watchlist.length,
 				recent: recentRes.length,
 			});
-			renderListPanel(doc, els.firstPanel, watchlist, (item) => {
-				const media = config.getWatchlistMedia(item);
-				return createMediaItem(
-					doc,
-					false,
-					createMediaTitle(
+			renderListPanel(
+				doc,
+				els.firstPanel,
+				watchlist,
+				(item) => {
+					const media = config.getWatchlistMedia(item);
+					return createMediaItem(
 						doc,
-						media.title,
-						config.getWatchlistMediaUrl(media),
+						false,
+						createMediaTitle(
+							doc,
+							media.title,
+							config.getWatchlistMediaUrl(media),
+						),
+						media.year ? createBadge(doc, media.year) : null,
+					);
+				},
+				config.watchlistEmptyMessage,
+			);
+			renderListPanel(
+				doc,
+				els.secondPanel,
+				recentRes,
+				(item) =>
+					createMediaItem(
+						doc,
+						true,
+						config.renderRecentPrimary(doc, item),
+						createWatchedTimestamp(doc, item.watched_at),
 					),
-					media.year ? createBadge(doc, media.year) : null,
-				);
-			});
-			renderListPanel(doc, els.secondPanel, recentRes, (item) =>
-				createMediaItem(
-					doc,
-					true,
-					config.renderRecentPrimary(doc, item),
-					createWatchedTimestamp(doc, item.watched_at),
-				),
+				config.recentEmptyMessage,
 			);
 		},
 	});

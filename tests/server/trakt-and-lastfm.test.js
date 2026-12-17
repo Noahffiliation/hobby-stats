@@ -6,6 +6,7 @@ import {
 	getTraktHeaders,
 	getTraktUsername,
 } from "../../api/trakt.js";
+import { resetTraktAuthState } from "../../src/lib/trakt-auth.js";
 
 describe("api/trakt", () => {
 	const savedEnv = { ...process.env };
@@ -17,11 +18,21 @@ describe("api/trakt", () => {
 		delete process.env.NEXT_PUBLIC_TRAKT_USERNAME;
 		delete process.env.TRAKT_API_KEY;
 		delete process.env.NEXT_PUBLIC_TRAKT_API_KEY;
+		delete process.env.TRAKT_CLIENT_SECRET;
+		delete process.env.TRAKT_ACCESS_TOKEN;
+		delete process.env.TRAKT_REFRESH_TOKEN;
+		delete process.env.UPSTASH_REDIS_REST_URL;
+		delete process.env.UPSTASH_REDIS_REST_TOKEN;
+		delete process.env.KV_REST_API_URL;
+		delete process.env.KV_REST_API_TOKEN;
+		delete process.env.TRAKT_KV_KEY;
+		resetTraktAuthState();
 	});
 
 	afterEach(() => {
 		process.env = { ...savedEnv };
 		globalThis.fetch = originalFetch;
+		resetTraktAuthState();
 	});
 
 	it("resolves username and headers from primary, fallback, and default env vars", () => {
@@ -37,6 +48,61 @@ describe("api/trakt", () => {
 		process.env.TRAKT_API_KEY = "srv_key";
 		assert.equal(getTraktUsername(), "srv_user");
 		assert.equal(getTraktHeaders()["trakt-api-key"], "srv_key");
+		assert.equal(getTraktHeaders().Authorization, undefined);
+		assert.equal(getTraktHeaders("tok_123").Authorization, "Bearer tok_123");
+	});
+
+	it("attaches Bearer token when configured and retries on 401 via token refresh or unauthenticated fallback", async () => {
+		process.env.TRAKT_API_KEY = "cid";
+		process.env.TRAKT_CLIENT_SECRET = "csec";
+		process.env.TRAKT_ACCESS_TOKEN = "stale_tok";
+		process.env.TRAKT_REFRESH_TOKEN = "ref_tok";
+
+		const seenAuthHeaders = [];
+		globalThis.fetch = mock.fn(async (url, init) => {
+			if (String(url).includes("/oauth/token")) {
+				return Response.json({
+					access_token: "new_tok",
+					refresh_token: "new_ref",
+					expires_in: 86400,
+				});
+			}
+			const auth = init?.headers?.Authorization;
+			seenAuthHeaders.push(auth);
+			if (auth === "Bearer stale_tok") {
+				return new Response("Unauthorized", { status: 401 });
+			}
+			return Response.json([{ type: "movie", movie: { title: "Full List" } }]);
+		});
+
+		const retryOk = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watchlist-movies"),
+		);
+		assert.equal(retryOk.status, 200);
+		assert.deepEqual(await retryOk.json(), [
+			{ type: "movie", movie: { title: "Full List" } },
+		]);
+		assert.deepEqual(seenAuthHeaders, ["Bearer stale_tok", "Bearer new_tok"]);
+
+		// When refresh cannot recover (no refresh token), falls back to unauthenticated request
+		resetTraktAuthState();
+		delete process.env.TRAKT_REFRESH_TOKEN;
+		process.env.TRAKT_ACCESS_TOKEN = "revoked_tok";
+		const fallbackAuthHeaders = [];
+		globalThis.fetch = mock.fn(async (_url, init) => {
+			const auth = init?.headers?.Authorization;
+			fallbackAuthHeaders.push(auth);
+			if (auth === "Bearer revoked_tok") {
+				return new Response("Unauthorized", { status: 401 });
+			}
+			return Response.json({ movies: { watched: 10 } });
+		});
+
+		const fallbackOk = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=stats"),
+		);
+		assert.equal(fallbackOk.status, 200);
+		assert.deepEqual(fallbackAuthHeaders, ["Bearer revoked_tok", undefined]);
 	});
 
 	it("handles profile, stats, watched-shows (with and without header), recent-movies, and recent-episodes", async () => {
@@ -97,17 +163,83 @@ describe("api/trakt", () => {
 			new Request("http://localhost/api/trakt?endpoint=watched-shows"),
 		);
 		assert.deepEqual(await fallbackWatched.json(), { count: 2 });
+
+		// Watched shows falls back to /stats when X-Visitor-Depth truncates pagination
+		globalThis.fetch = mock.fn(async (url) => {
+			if (url.includes("/watched/shows")) {
+				return new Response(JSON.stringify([{ show: { title: "A" } }]), {
+					status: 200,
+					headers: {
+						"X-Pagination-Item-Count": "25",
+						"X-Visitor-Depth": "25",
+					},
+				});
+			}
+			if (url.endsWith("/stats")) {
+				return Response.json({ shows: { watched: 528 } });
+			}
+			return new Response("Not found", { status: 404 });
+		});
+		const visitorWatched = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watched-shows"),
+		);
+		assert.deepEqual(await visitorWatched.json(), { count: 528 });
+
+		// When /stats lacks numeric shows.watched under X-Visitor-Depth, fall back to pagination count
+		globalThis.fetch = mock.fn(async (url) => {
+			if (url.includes("/watched/shows")) {
+				return new Response(JSON.stringify([{ show: { title: "A" } }]), {
+					status: 200,
+					headers: {
+						"X-Pagination-Item-Count": "25",
+						"X-Visitor-Depth": "25",
+					},
+				});
+			}
+			return Response.json(null);
+		});
+		const visitorWatchedNullStats = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watched-shows"),
+		);
+		assert.deepEqual(await visitorWatchedNullStats.json(), { count: 25 });
+
+		globalThis.fetch = mock.fn(async (url) => {
+			if (url.includes("/watched/shows")) {
+				return new Response(JSON.stringify([{ show: { title: "A" } }]), {
+					status: 200,
+					headers: {
+						"X-Pagination-Item-Count": "25",
+						"X-Visitor-Depth": "25",
+					},
+				});
+			}
+			return Response.json({ shows: {} });
+		});
+		const visitorWatchedMissingField = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watched-shows"),
+		);
+		assert.deepEqual(await visitorWatchedMissingField.json(), { count: 25 });
 	});
 
 	it("handles paginated watchlist-movies and watchlist-shows across multiple pages", async () => {
 		globalThis.fetch = mock.fn(async (url) => {
 			if (url.includes("page=1")) {
-				return new Response(JSON.stringify([{ movie: { title: "M1" } }]), {
-					status: 200,
-					headers: { "X-Pagination-Page-Count": "2" },
-				});
+				return new Response(
+					JSON.stringify([
+						{ type: "show", show: { title: "Ignored Show" } },
+						{ type: "movie", movie: { title: "M1" } },
+						null,
+					]),
+					{
+						status: 200,
+						headers: {
+							"X-Pagination-Page-Count": "2",
+							"X-Sort-How": "asc",
+						},
+					},
+				);
 			}
-			return Response.json([{ movie: { title: "M2" } }]);
+			return Response.json([{ type: "movie", movie: { title: "M2" } }]);
 		});
 
 		const moviesWl = await getTrakt(
@@ -115,8 +247,45 @@ describe("api/trakt", () => {
 		);
 		assert.equal(moviesWl.status, 200);
 		assert.deepEqual(await moviesWl.json(), [
-			{ movie: { title: "M1" } },
-			{ movie: { title: "M2" } },
+			{ type: "movie", movie: { title: "M1" } },
+			{ type: "movie", movie: { title: "M2" } },
+		]);
+
+		// Trakt visitor mode returns mixed types sorted desc -> filter by media type and normalize to asc
+		globalThis.fetch = mock.fn(
+			async () =>
+				new Response(
+					JSON.stringify([
+						{ type: "show", show: { title: "Newest Show" } },
+						{ type: "movie", movie: { title: "Newest Movie" } },
+						{ type: "show", show: { title: "Older Show" } },
+						{ type: "movie", movie: { title: "Older Movie" } },
+					]),
+					{
+						status: 200,
+						headers: {
+							"X-Pagination-Page-Count": "1",
+							"X-Sort-By": "added",
+							"X-Sort-How": "desc",
+							"X-Visitor-Depth": "25",
+						},
+					},
+				),
+		);
+		const visitorMoviesWl = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watchlist-movies"),
+		);
+		assert.deepEqual(await visitorMoviesWl.json(), [
+			{ type: "movie", movie: { title: "Older Movie" } },
+			{ type: "movie", movie: { title: "Newest Movie" } },
+		]);
+
+		const visitorShowsWl = await getTrakt(
+			new Request("http://localhost/api/trakt?endpoint=watchlist-shows"),
+		);
+		assert.deepEqual(await visitorShowsWl.json(), [
+			{ type: "show", show: { title: "Older Show" } },
+			{ type: "show", show: { title: "Newest Show" } },
 		]);
 
 		globalThis.fetch = mock.fn(async () =>

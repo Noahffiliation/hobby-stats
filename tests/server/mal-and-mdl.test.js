@@ -12,7 +12,11 @@ import {
 } from "../../api/dramas.js";
 import { GET as getMyAnimeList } from "../../api/myanimelist.js";
 import { GET as getMyDramaList } from "../../api/mydramalist.js";
-import { getMalUsername } from "../../src/lib/mal-utils.js";
+import {
+	fetchMalListByStatus,
+	getMalUsername,
+	MAL_PAGE_SIZE,
+} from "../../src/lib/mal-utils.js";
 import {
 	collectMdlPages,
 	fetchMdlHtml,
@@ -41,33 +45,21 @@ describe("MyAnimeList & Anime endpoints", () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	const malProfileHtml = `
-		<a href="https://myanimelist.net/animelist/Noah?status=2">Completed</a><span>1,050</span>
-		<a href="https://myanimelist.net/animelist/Noah?status=6">Plan to Watch</a><span>320</span>
-	`;
-
-	it("handles getMalUsername, /api/myanimelist, and /api/anime across ok, missing, and network error cases", async () => {
+	it("handles getMalUsername, fetchMalListByStatus, /api/myanimelist, and /api/anime across paginated, error, and edge cases", async () => {
 		assert.equal(getMalUsername(), "Noahffiliation");
 		process.env.NEXT_PUBLIC_MAL_USERNAME = "mal_pub";
 		assert.equal(getMalUsername(), "mal_pub");
 		process.env.MAL_USERNAME = "mal_custom";
 		assert.equal(getMalUsername(), "mal_custom");
 
-		globalThis.fetch = mock.fn(
-			async () => new Response(malProfileHtml, { status: 200 }),
-		);
-		const malRes = await getMyAnimeList();
-		assert.equal(malRes.status, 200);
-		assert.deepEqual(await malRes.json(), {
-			completed: 1050,
-			planToWatch: 320,
-		});
-
-		// Profile HTML missing regex counts -> 502 on /api/myanimelist
-		globalThis.fetch = mock.fn(
-			async () => new Response("<html>no counts</html>", { status: 200 }),
-		);
-		assert.equal((await getMyAnimeList()).status, 502);
+		const fullCompletedPage = Array.from({ length: MAL_PAGE_SIZE }, (_, i) => ({
+			anime_id: i + 10,
+			anime_title: `Anime ${i}`,
+			anime_num_episodes: 12,
+			num_watched_episodes: 12,
+			score: 8,
+			anime_media_type_string: "TV",
+		}));
 
 		globalThis.fetch = mock.fn(async (url) => {
 			if (url.includes("status=6")) {
@@ -84,7 +76,10 @@ describe("MyAnimeList & Anime endpoints", () => {
 					},
 				]);
 			}
-			if (url.includes("status=2")) {
+			if (url.includes("status=2") && url.includes("offset=0")) {
+				return Response.json(fullCompletedPage);
+			}
+			if (url.includes("status=2") && url.includes("offset=300")) {
 				return Response.json([
 					{
 						anime_id: 2,
@@ -97,7 +92,14 @@ describe("MyAnimeList & Anime endpoints", () => {
 					},
 				]);
 			}
-			return new Response(malProfileHtml, { status: 200 });
+			return new Response("Not found", { status: 404 });
+		});
+
+		const malRes = await getMyAnimeList();
+		assert.equal(malRes.status, 200);
+		assert.deepEqual(await malRes.json(), {
+			completed: MAL_PAGE_SIZE + 1,
+			planToWatch: 2,
 		});
 
 		const animeRes = await getAnime();
@@ -107,39 +109,44 @@ describe("MyAnimeList & Anime endpoints", () => {
 			animeJson.profileUrl,
 			"https://myanimelist.net/profile/mal_custom",
 		);
-		assert.equal(animeJson.totalCompleted, 1050);
-		assert.equal(animeJson.totalPlanToWatch, 320);
+		assert.equal(animeJson.totalCompleted, MAL_PAGE_SIZE + 1);
+		assert.equal(animeJson.totalPlanToWatch, 2);
 		assert.equal(animeJson.planToWatch[0].title, "Frieren");
 		assert.equal(
 			animeJson.planToWatch[0].url,
 			"https://myanimelist.net/anime/1/Frieren",
 		);
 		assert.equal(animeJson.planToWatch[1].url, undefined);
-		assert.equal(animeJson.completed[0].title, "Attack on Titan");
-		assert.equal(animeJson.completed[0].url, "https://myanimelist.net/anime/2");
+		const lastCompleted = animeJson.completed.at(-1);
+		assert.equal(lastCompleted.title, "Attack on Titan");
+		assert.equal(lastCompleted.url, "https://myanimelist.net/anime/2");
 
-		// /api/anime when profile returns 200 without counts & when profile returns 404
-		globalThis.fetch = mock.fn(async (url) => {
-			if (url.includes("load.json")) return Response.json([]);
-			return new Response("<html>no counts</html>", { status: 200 });
-		});
-		const noCountsAnime = await (await getAnime()).json();
-		assert.equal(noCountsAnime.totalCompleted, 0);
-		assert.equal(noCountsAnime.totalPlanToWatch, 0);
+		// Respects maxPages cap when every page is full
+		const capped = await fetchMalListByStatus("mal_custom", 2, 1);
+		assert.equal(capped?.length, MAL_PAGE_SIZE);
 
-		globalThis.fetch = mock.fn(async (url) => {
-			if (url.includes("load.json")) return Response.json([]);
-			return new Response("missing", { status: 404 });
-		});
-		assert.equal((await getAnime()).status, 200);
-
-		// Non-ok & network throw cases
+		// HTTP 202 (e.g. WAF challenge) and non-array JSON payload -> 502
 		globalThis.fetch = mock.fn(
-			async () => new Response("err", { status: 500 }),
+			async () => new Response("<html>challenge</html>", { status: 202 }),
 		);
 		assert.equal((await getMyAnimeList()).status, 502);
 		assert.equal((await getAnime()).status, 502);
 
+		globalThis.fetch = mock.fn(async () =>
+			Response.json({ errors: [{ message: "invalid" }] }),
+		);
+		assert.equal((await getMyAnimeList()).status, 502);
+		assert.equal((await getAnime()).status, 502);
+
+		// Partial failure (one status succeeds, other fails) -> 502
+		globalThis.fetch = mock.fn(async (url) => {
+			if (url.includes("status=2")) return Response.json([]);
+			return new Response("err", { status: 500 });
+		});
+		assert.equal((await getMyAnimeList()).status, 502);
+		assert.equal((await getAnime()).status, 502);
+
+		// Network throw -> 502
 		globalThis.fetch = mock.fn(async () => {
 			throw new Error("network down");
 		});
