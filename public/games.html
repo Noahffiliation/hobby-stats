@@ -6,7 +6,7 @@
     <title>Games | Hobby Stats</title>
     <meta
       name="description"
-      content="Tracked video game backlog and played history on Backloggd."
+      content="Tracked video game backlog, played history, and wishlist on Backloggd."
     />
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/css/styles.css" />
@@ -35,7 +35,7 @@
       <div class="page-intro">
         <h1 id="page-title" class="page-title" tabindex="-1">Games</h1>
         <p class="page-subtitle">
-          Tracked video game backlog and played history on Backloggd.
+          Tracked video game backlog, played history, and wishlist on Backloggd.
         </p>
         <a
           id="profile-link"
@@ -68,6 +68,19 @@
           Backlog
         </button>
         <button
+          id="tab-wishlist"
+          type="button"
+          role="tab"
+          class="tab-button"
+          data-tab="wishlist"
+          data-label="Wishlist"
+          aria-selected="false"
+          aria-controls="panel-wishlist"
+          tabindex="-1"
+        >
+          Wishlist
+        </button>
+        <button
           id="tab-played"
           type="button"
           role="tab"
@@ -93,6 +106,12 @@
           id="panel-backlog"
           role="tabpanel"
           aria-labelledby="tab-backlog"
+        ></div>
+        <div
+          id="panel-wishlist"
+          role="tabpanel"
+          aria-labelledby="tab-wishlist"
+          hidden
         ></div>
         <div
           id="panel-played"

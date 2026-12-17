@@ -276,11 +276,16 @@ describe("public/js/components.js", () => {
 		assert.equal(t2.textContent, "Second");
 		assert.equal(t3.textContent, "Orphan");
 
+		const scrollCalls = [];
+		t2.scrollIntoView = (opts) => scrollCalls.push(opts);
 		t2.click();
 		assert.equal(t2.getAttribute("aria-selected"), "true");
 		assert.equal(p1.hidden, true);
 		assert.equal(p2.hidden, false);
 		assert.deepEqual(selectedIds, ["second"]);
+		assert.deepEqual(scrollCalls, [
+			{ block: "nearest", inline: "nearest", container: "nearest" },
+		]);
 
 		t3.click();
 		assert.equal(t3.getAttribute("aria-selected"), "true");
@@ -324,6 +329,7 @@ describe("public/js/components.js", () => {
 		assert.equal(t1.getAttribute("aria-selected"), "true");
 
 		assert.ok(getTabbedPageElements(doc, "tabs", "p1", "p2"));
+		assert.equal(getTabbedPageElements(doc, "tabs", "p1", "missing"), null);
 		assert.equal(getTabbedPageElements(doc, "missing", "p1", "p2"), null);
 
 		// runTabbedPage early return when required DOM nodes are absent

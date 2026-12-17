@@ -324,17 +324,26 @@
 
   .tab-list {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
+    justify-content: safe center;
     gap: 0.5rem;
     inline-size: 100%;
     max-inline-size: 42rem;
     margin-block-end: 1.5rem;
-    padding-block-end: 0.75rem;
+    padding-block: 0.25rem 0.75rem;
     border-block-end: 1px solid var(--border-subtle);
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: inline proximity;
+  }
+
+  .tab-list::-webkit-scrollbar {
+    display: none;
   }
 
   .tab-button {
+    position: relative;
+    flex: none;
     min-block-size: 2.5rem;
     padding-block: 0.5rem;
     padding-inline: 1rem;
@@ -342,6 +351,8 @@
     font-size: 0.875rem;
     font-weight: 600;
     color: var(--text-muted);
+    white-space: nowrap;
+    scroll-snap-align: start;
     transition:
       background-color 150ms ease,
       color 150ms ease;
@@ -351,6 +362,15 @@
     background-color: var(--bg-elevated);
     color: var(--text-heading);
     box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+  }
+
+  .tab-button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.75rem;
+    inset-block-end: 0;
+    border-block-end: 2px solid currentColor;
+    border-radius: var(--radius-pill);
   }
 
   .tab-button:not([aria-selected="true"]):hover {

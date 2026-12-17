@@ -95,14 +95,18 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 				getWatchlistMovies: async () => new Array(20),
 				getWatchedShows: async () => 50,
 				getWatchlistShows: async () => new Array(10),
-				getBackloggdStats: async () => ({ played: 280, backlog: 240 }),
+				getBackloggdStats: async () => ({
+					played: 283,
+					backlog: 621,
+					wishlist: 306,
+				}),
 				getMyAnimeListStats: async () => ({ completed: 350, planToWatch: 320 }),
 				getMyDramaListStats: async () => ({ completed: 200, planToWatch: 230 }),
 			});
 
 			const bars = doc.querySelectorAll('[data-testid="progress"]');
 			assert.equal(bars.length, 5);
-			assert.match(bars[0].textContent ?? "", /Game Progress - 280 \/ 520/);
+			assert.match(bars[0].textContent ?? "", /Game Progress - 283 \/ 1,210/);
 			assert.match(bars[1].textContent ?? "", /Movie Progress - 100 \/ 120/);
 			assert.match(bars[2].textContent ?? "", /Show Progress - 50 \/ 60/);
 			assert.match(bars[3].textContent ?? "", /Anime Progress - 350 \/ 670/);
@@ -182,6 +186,7 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 					profileUrl: "https://backloggd.com/u/custom_gamer/",
 					totalBacklog: 5,
 					totalPlayed: 10,
+					totalWishlist: 4,
 					backlog: [
 						{
 							title: "Hollow Knight",
@@ -200,6 +205,14 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 						},
 						{ title: "Portal" },
 					],
+					wishlist: [
+						{
+							title: "Hades II",
+							url: "https://backloggd.com/games/hades-ii/",
+							platform: "PC",
+						},
+						{ title: "Metroid Prime 4" },
+					],
 				}),
 			});
 
@@ -216,6 +229,10 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 				"Played / Reviews (10)",
 			);
 			assert.equal(
+				doc.getElementById("tab-wishlist")?.textContent,
+				"Wishlist (4)",
+			);
+			assert.equal(
 				doc.querySelector("#panel-backlog a")?.getAttribute("href"),
 				"https://backloggd.com/games/hollow-knight/",
 			);
@@ -226,6 +243,7 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 
 			doc.getElementById("tab-played")?.click();
 			assert.equal(doc.getElementById("panel-played")?.hidden, false);
+			assert.equal(doc.getElementById("panel-wishlist")?.hidden, true);
 			assert.equal(
 				doc.querySelector("#panel-played a")?.getAttribute("href"),
 				"https://backloggd.com/games/celeste/",
@@ -233,6 +251,19 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 			assert.match(
 				doc.getElementById("panel-played")?.textContent ?? "",
 				/Celeste/,
+			);
+
+			doc.getElementById("tab-wishlist")?.click();
+			assert.equal(doc.getElementById("panel-wishlist")?.hidden, false);
+			assert.equal(doc.getElementById("panel-backlog")?.hidden, true);
+			assert.equal(doc.getElementById("panel-played")?.hidden, true);
+			assert.equal(
+				doc.querySelector("#panel-wishlist a")?.getAttribute("href"),
+				"https://backloggd.com/games/hades-ii/",
+			);
+			assert.match(
+				doc.getElementById("panel-wishlist")?.textContent ?? "",
+				/Hades II/,
 			);
 
 			const domEmpty = loadHtmlDom("games.html");
@@ -243,6 +274,11 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 				domEmpty.window.document.getElementById("panel-backlog")?.textContent ??
 					"",
 				/No backlog games found/,
+			);
+			assert.match(
+				domEmpty.window.document.getElementById("panel-wishlist")
+					?.textContent ?? "",
+				/No wishlist games found/,
 			);
 
 			const domErr = loadHtmlDom("games.html");
@@ -670,7 +706,7 @@ describe("Static HTML pages & Vanilla JS page modules", () => {
 			["/api/backloggd", { played: 1, backlog: 1 }],
 			["/api/myanimelist", { completed: 1, planToWatch: 1 }],
 			["/api/mydramalist", { completed: 1, planToWatch: 1 }],
-			["/api/games", { backlog: [], played: [] }],
+			["/api/games", { backlog: [], played: [], wishlist: [] }],
 			["/api/anime", { planToWatch: [], completed: [] }],
 			["/api/dramas", { planToWatch: [], completed: [] }],
 		]);

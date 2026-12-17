@@ -264,6 +264,13 @@ export function initTabs(tablistEl, onSelect) {
 			}
 		}
 
+		if (typeof targetTab.scrollIntoView === "function") {
+			targetTab.scrollIntoView({
+				block: "nearest",
+				inline: "nearest",
+				container: "nearest",
+			});
+		}
 		if (moveFocus) {
 			targetTab.focus();
 		}
@@ -311,23 +318,16 @@ export function initTabs(tablistEl, onSelect) {
 	};
 }
 
-export function getTabbedPageElements(
-	doc,
-	tablistId,
-	firstPanelId,
-	secondPanelId,
-) {
+export function getTabbedPageElements(doc, tablistId, ...panelIds) {
 	const tablistEl = doc.getElementById(tablistId);
 	const statusContainer = doc.getElementById("status-feedback");
 	const panelsWrapper = doc.getElementById("content-panels");
-	const firstPanel = doc.getElementById(firstPanelId);
-	const secondPanel = doc.getElementById(secondPanelId);
+	const panels = panelIds.map((id) => doc.getElementById(id));
 	if (
 		!tablistEl ||
 		!statusContainer ||
 		!panelsWrapper ||
-		!firstPanel ||
-		!secondPanel
+		panels.some((panel) => !panel)
 	) {
 		return null;
 	}
@@ -335,8 +335,9 @@ export function getTabbedPageElements(
 		tabs: initTabs(tablistEl),
 		statusContainer,
 		panelsWrapper,
-		firstPanel,
-		secondPanel,
+		panels,
+		firstPanel: panels[0],
+		secondPanel: panels[1],
 	};
 }
 
@@ -362,12 +363,11 @@ export async function runAsyncSection(
 }
 
 export async function runTabbedPage(doc, config) {
-	const els = getTabbedPageElements(
-		doc,
-		config.tablistId,
+	const panelIds = config.panelIds ?? [
 		config.firstPanelId,
 		config.secondPanelId,
-	);
+	];
+	const els = getTabbedPageElements(doc, config.tablistId, ...panelIds);
 	if (!els) return;
 
 	if (config.initialCounts) {
@@ -385,41 +385,54 @@ export async function runTabbedPage(doc, config) {
 	);
 }
 
+function resolveCollectionTabs(config) {
+	if (config.tabs) {
+		return config.tabs;
+	}
+	return [
+		{
+			panelId: "panel-plan-to-watch",
+			key: "planToWatch",
+			totalKey: "totalPlanToWatch",
+			emptyMessage: config.firstEmptyMessage,
+			renderItem: config.renderFirstItem,
+		},
+		{
+			panelId: "panel-completed",
+			key: "completed",
+			totalKey: "totalCompleted",
+			emptyMessage: config.secondEmptyMessage,
+			renderItem: config.renderSecondItem,
+		},
+	];
+}
+
 export async function runCollectionPage(doc, config) {
-	const firstKey = config.firstKey ?? "planToWatch";
-	const secondKey = config.secondKey ?? "completed";
-	const firstTotalKey = config.firstTotalKey ?? "totalPlanToWatch";
-	const secondTotalKey = config.secondTotalKey ?? "totalCompleted";
+	const tabSpecs = resolveCollectionTabs(config);
 
 	await runTabbedPage(doc, {
 		tablistId: config.tablistId,
-		firstPanelId: config.firstPanelId ?? "panel-plan-to-watch",
-		secondPanelId: config.secondPanelId ?? "panel-completed",
+		panelIds: tabSpecs.map((spec) => spec.panelId),
 		loadingMessage: config.loadingMessage,
 		errorMessage: config.errorMessage,
 		async load(els) {
 			const response = await config.fetchData();
 			updateProfileLink(doc, response.profileUrl);
-			const firstItems = response[firstKey] || [];
-			const secondItems = response[secondKey] || [];
-			els.tabs.setTabCounts({
-				[firstKey]: response[firstTotalKey] ?? firstItems.length,
-				[secondKey]: response[secondTotalKey] ?? secondItems.length,
-			});
-			renderListPanel(
-				doc,
-				els.firstPanel,
-				firstItems,
-				(item) => config.renderFirstItem(doc, item),
-				config.firstEmptyMessage,
-			);
-			renderListPanel(
-				doc,
-				els.secondPanel,
-				secondItems,
-				(item) => config.renderSecondItem(doc, item),
-				config.secondEmptyMessage,
-			);
+
+			const counts = {};
+			for (let i = 0; i < tabSpecs.length; i++) {
+				const spec = tabSpecs[i];
+				const items = response[spec.key] || [];
+				counts[spec.key] = response[spec.totalKey] ?? items.length;
+				renderListPanel(
+					doc,
+					els.panels[i],
+					items,
+					(item) => spec.renderItem(doc, item),
+					spec.emptyMessage,
+				);
+			}
+			els.tabs.setTabCounts(counts);
 		},
 	});
 }

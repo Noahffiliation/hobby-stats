@@ -9,43 +9,59 @@ import {
 	runCollectionPage,
 } from "../components.js";
 
+function renderGameCard(doc, item) {
+	return createMediaItem(
+		doc,
+		false,
+		createMediaTitle(doc, item.title, item.url),
+		item.platform ? createBadge(doc, item.platform) : null,
+	);
+}
+
 export async function initGamesPage(
 	doc = globalThis.document,
 	api = defaultApi,
 ) {
 	await runCollectionPage(doc, {
 		tablistId: "games-tabs",
-		firstPanelId: "panel-backlog",
-		secondPanelId: "panel-played",
-		firstKey: "backlog",
-		secondKey: "played",
-		firstTotalKey: "totalBacklog",
-		secondTotalKey: "totalPlayed",
-		firstEmptyMessage: "No backlog games found.",
-		secondEmptyMessage: "No played games found.",
 		loadingMessage: "Loading games...",
 		errorMessage: "Unable to load games data. Please try again later.",
 		fetchData: () => api.getGamesList(),
-		renderFirstItem: (d, item) =>
-			createMediaItem(
-				d,
-				false,
-				createMediaTitle(d, item.title, item.url),
-				item.platform ? createBadge(d, item.platform) : null,
-			),
-		renderSecondItem: (d, item) =>
-			createMediaItem(
-				d,
-				true,
-				createTitleRow(
-					d,
-					item.title,
-					item.url,
-					item.status ? createBadge(d, item.status, "emerald") : null,
-					item.platform ? createBadge(d, item.platform) : null,
-				),
-				item.date ? createTimestamp(d, item.date) : null,
-			),
+		tabs: [
+			{
+				panelId: "panel-backlog",
+				key: "backlog",
+				totalKey: "totalBacklog",
+				emptyMessage: "No backlog games found.",
+				renderItem: renderGameCard,
+			},
+			{
+				panelId: "panel-played",
+				key: "played",
+				totalKey: "totalPlayed",
+				emptyMessage: "No played games found.",
+				renderItem: (d, item) =>
+					createMediaItem(
+						d,
+						true,
+						createTitleRow(
+							d,
+							item.title,
+							item.url,
+							item.status ? createBadge(d, item.status, "emerald") : null,
+							item.platform ? createBadge(d, item.platform) : null,
+						),
+						item.date ? createTimestamp(d, item.date) : null,
+					),
+			},
+			{
+				panelId: "panel-wishlist",
+				key: "wishlist",
+				totalKey: "totalWishlist",
+				emptyMessage: "No wishlist games found.",
+				renderItem: renderGameCard,
+			},
+		],
 	});
 }
 

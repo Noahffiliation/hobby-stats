@@ -33,13 +33,14 @@ function computeStats([
 	const showsWatchlist = settledOrZero(watchlistShowsRes, (v) => v.length);
 	const gamesPlayed = settledOrZero(backloggdRes, (v) => v.played);
 	const gamesBacklog = settledOrZero(backloggdRes, (v) => v.backlog);
+	const gamesWishlist = settledOrZero(backloggdRes, (v) => v.wishlist ?? 0);
 	const animeCompleted = settledOrZero(malRes, (v) => v.completed);
 	const animePlanToWatch = settledOrZero(malRes, (v) => v.planToWatch);
 	const dramasCompleted = settledOrZero(mdlRes, (v) => v.completed);
 	const dramasPlanToWatch = settledOrZero(mdlRes, (v) => v.planToWatch);
 
 	return [
-		["Game Progress", gamesPlayed, gamesPlayed + gamesBacklog],
+		["Game Progress", gamesPlayed, gamesPlayed + gamesBacklog + gamesWishlist],
 		["Movie Progress", moviesWatched, moviesWatched + moviesWatchlist],
 		["Show Progress", showsWatched, showsWatched + showsWatchlist],
 		["Anime Progress", animeCompleted, animeCompleted + animePlanToWatch],
@@ -86,7 +87,7 @@ export async function initHomePage(
 			dashboardPanel.replaceChildren(
 				...rows.map(([title, done, total]) =>
 					createProgress(doc, {
-						label: `${title} - ${done} / ${total}`,
+						label: `${title} - ${done.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}`,
 						showValueLabel: true,
 						value: calcPercent(done, total),
 					}),
