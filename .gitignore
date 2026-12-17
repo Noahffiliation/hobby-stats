@@ -29,5 +29,6 @@ yarn-error.log*
 .vscode
 workflow.sh
 container-sbom.spdx.json
+container-sbom.syft.json
 trivy-results.sarif
 grype-results.*
