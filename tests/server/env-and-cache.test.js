@@ -107,7 +107,7 @@ describe("ResponseCache", () => {
 		assert.deepEqual(JSON.parse(res4.body), { calls: 2 });
 	});
 
-	it("does not cache non-2xx responses and evicts expired entries", async () => {
+	it("does not cache non-2xx or no-store responses and evicts expired entries", async () => {
 		const cache = new ResponseCache(10);
 		let calls = 0;
 
@@ -128,6 +128,26 @@ describe("ResponseCache", () => {
 		const third = await cache.getOrFetch("err-key", failFirst);
 		assert.equal(calls, 3);
 		assert.deepEqual(JSON.parse(third.body), { ok: 3 });
+
+		let noStoreCalls = 0;
+		const noStoreFetcher = async () => {
+			noStoreCalls++;
+			return jsonOk({ n: noStoreCalls }, { "Cache-Control": "no-store" });
+		};
+		const ns1 = await cache.getOrFetch("ns-key", noStoreFetcher);
+		const ns2 = await cache.getOrFetch("ns-key", noStoreFetcher);
+		assert.equal(noStoreCalls, 2);
+		assert.deepEqual(JSON.parse(ns1.body), { n: 1 });
+		assert.deepEqual(JSON.parse(ns2.body), { n: 2 });
+
+		let bareCalls = 0;
+		const bareFetcher = async () => {
+			bareCalls++;
+			return new Response(JSON.stringify({ b: bareCalls }), { status: 200 });
+		};
+		await cache.getOrFetch("bare-key", bareFetcher);
+		await cache.getOrFetch("bare-key", bareFetcher);
+		assert.equal(bareCalls, 1);
 	});
 
 	it("bypasses storage when ttlMs <= 0", async () => {

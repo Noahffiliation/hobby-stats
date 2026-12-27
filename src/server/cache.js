@@ -11,6 +11,15 @@ async function serializeResponse(response) {
 	};
 }
 
+function isCacheableResponse(serialized) {
+	const cacheControl = serialized.headers["cache-control"] ?? "";
+	return (
+		serialized.status >= 200 &&
+		serialized.status < 300 &&
+		!cacheControl.toLowerCase().includes("no-store")
+	);
+}
+
 export class ResponseCache {
 	entries = new Map();
 	inFlight = new Map();
@@ -43,7 +52,7 @@ export class ResponseCache {
 			try {
 				const response = await fetcher();
 				const serialized = await serializeResponse(response);
-				if (serialized.status >= 200 && serialized.status < 300) {
+				if (isCacheableResponse(serialized)) {
 					this.entries.set(key, {
 						value: serialized,
 						expiresAt: Date.now() + this.ttlMs,

@@ -5,8 +5,10 @@ export const TRAKT_AUTH_BASE_URL = "https://auth.trakt.tv";
 export const DEFAULT_TRAKT_KV_KEY = "hobby-stats:trakt:tokens";
 export const REFRESH_BUFFER_MS = 5 * 60 * 1000;
 const LOCK_TTL_SECONDS = 30;
-const DEFAULT_LOCK_WAIT_ATTEMPTS = 5;
+const DEFAULT_LOCK_WAIT_ATTEMPTS = 15;
 const DEFAULT_LOCK_WAIT_MS = 300;
+const MIN_UNIX_SECONDS_TIMESTAMP = 1_000_000_000;
+const MAX_UNIX_SECONDS_TIMESTAMP = 1_000_000_000_000;
 
 let cachedTokens = null;
 let inFlightRefresh = null;
@@ -38,16 +40,26 @@ export function getKvConfig() {
 	return { url, token, key };
 }
 
-function resolveExpiresAt(raw, now) {
-	if (typeof raw.expires_at === "number" && Number.isFinite(raw.expires_at)) {
-		return raw.expires_at;
+function normalizeExpiresAtMs(expiresAt) {
+	if (
+		expiresAt >= MIN_UNIX_SECONDS_TIMESTAMP &&
+		expiresAt < MAX_UNIX_SECONDS_TIMESTAMP
+	) {
+		return expiresAt * 1000;
 	}
+	return expiresAt;
+}
+
+function resolveExpiresAt(raw, now) {
 	if (typeof raw.expires_in === "number" && Number.isFinite(raw.expires_in)) {
 		const createdAtMs =
 			typeof raw.created_at === "number" && Number.isFinite(raw.created_at)
 				? raw.created_at * 1000
 				: now;
 		return createdAtMs + raw.expires_in * 1000;
+	}
+	if (typeof raw.expires_at === "number" && Number.isFinite(raw.expires_at)) {
+		return normalizeExpiresAtMs(raw.expires_at);
 	}
 	return null;
 }

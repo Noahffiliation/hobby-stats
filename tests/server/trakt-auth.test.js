@@ -94,6 +94,43 @@ describe("src/lib/trakt-auth", () => {
 			},
 		);
 		assert.deepEqual(
+			normalizeTokenRecord({
+				access_token: "a",
+				refresh_token: "r",
+				expires_at: 1_798_937_752,
+			}),
+			{
+				access_token: "a",
+				refresh_token: "r",
+				expires_at: 1_798_937_752_000,
+			},
+		);
+		assert.deepEqual(
+			normalizeTokenRecord({
+				access_token: "a",
+				refresh_token: "r",
+				expires_at: 1_798_937_752_000,
+			}),
+			{
+				access_token: "a",
+				refresh_token: "r",
+				expires_at: 1_798_937_752_000,
+			},
+		);
+		assert.deepEqual(
+			normalizeTokenRecord({
+				access_token: "a",
+				expires_in: 604_800,
+				created_at: 1_798_332_952,
+				expires_at: 1_798_937_752,
+			}),
+			{
+				access_token: "a",
+				refresh_token: "",
+				expires_at: 1_798_937_752_000,
+			},
+		);
+		assert.deepEqual(
 			normalizeTokenRecord(
 				{ access_token: "a", expires_in: 3600, created_at: 1000 },
 				0,
@@ -278,6 +315,8 @@ describe("src/lib/trakt-auth", () => {
 						access_token: "rotated_acc",
 						refresh_token: "rotated_ref",
 						expires_in: 86400,
+						created_at: 1_798_332_952,
+						expires_at: 1_798_419_352,
 					});
 				}
 				const cmd = JSON.parse(init.body);
@@ -305,6 +344,7 @@ describe("src/lib/trakt-auth", () => {
 			assert.equal(oauthCalls, 1);
 			assert.equal(delCalls, 1);
 			assert.equal(JSON.parse(kvValue).refresh_token, "rotated_ref");
+			assert.equal(JSON.parse(kvValue).expires_at, 1_798_419_352_000);
 
 			// 3. Double-checked locking: peer refreshes right before lock is acquired + DEL failure ignored
 			resetTraktAuthState();

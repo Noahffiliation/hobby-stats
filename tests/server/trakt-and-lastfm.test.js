@@ -6,6 +6,7 @@ import {
 	getTraktHeaders,
 	getTraktUsername,
 } from "../../api/trakt.js";
+import { EDGE_CACHE_CONTROL } from "../../src/lib/response.js";
 import { resetTraktAuthState } from "../../src/lib/trakt-auth.js";
 
 describe("api/trakt", () => {
@@ -246,6 +247,7 @@ describe("api/trakt", () => {
 			new Request("http://localhost/api/trakt?endpoint=watchlist-movies"),
 		);
 		assert.equal(moviesWl.status, 200);
+		assert.equal(moviesWl.headers.get("Cache-Control"), EDGE_CACHE_CONTROL);
 		assert.deepEqual(await moviesWl.json(), [
 			{ type: "movie", movie: { title: "M1" } },
 			{ type: "movie", movie: { title: "M2" } },
@@ -275,6 +277,7 @@ describe("api/trakt", () => {
 		const visitorMoviesWl = await getTrakt(
 			new Request("http://localhost/api/trakt?endpoint=watchlist-movies"),
 		);
+		assert.equal(visitorMoviesWl.headers.get("Cache-Control"), "no-store");
 		assert.deepEqual(await visitorMoviesWl.json(), [
 			{ type: "movie", movie: { title: "Older Movie" } },
 			{ type: "movie", movie: { title: "Newest Movie" } },
@@ -283,6 +286,7 @@ describe("api/trakt", () => {
 		const visitorShowsWl = await getTrakt(
 			new Request("http://localhost/api/trakt?endpoint=watchlist-shows"),
 		);
+		assert.equal(visitorShowsWl.headers.get("Cache-Control"), "no-store");
 		assert.deepEqual(await visitorShowsWl.json(), [
 			{ type: "show", show: { title: "Older Show" } },
 			{ type: "show", show: { title: "Newest Show" } },

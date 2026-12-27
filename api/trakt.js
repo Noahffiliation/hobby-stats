@@ -92,6 +92,7 @@ async function fetchTraktPaginated(endpointPath, mediaKey) {
 	const pageCountHeader = response.headers.get("X-Pagination-Page-Count");
 	const pageCount = pageCountHeader ? Number.parseInt(pageCountHeader, 10) : 1;
 	const sortHow = response.headers.get("X-Sort-How");
+	const truncated = Boolean(response.headers.get("X-Visitor-Depth"));
 	let allItems = await response.json();
 
 	if (pageCount > 1) {
@@ -112,7 +113,10 @@ async function fetchTraktPaginated(endpointPath, mediaKey) {
 		}
 	}
 
-	return filterWatchlistItems(allItems, mediaKey, sortHow);
+	return {
+		items: filterWatchlistItems(allItems, mediaKey, sortHow),
+		truncated,
+	};
 }
 
 async function fetchWatchedShowsCount() {
@@ -152,11 +156,13 @@ export async function GET(request) {
 
 		const paginatedConfig = PAGINATED_ENDPOINTS.get(endpoint);
 		if (paginatedConfig) {
+			const { items, truncated } = await fetchTraktPaginated(
+				paginatedConfig.path,
+				paginatedConfig.mediaKey,
+			);
 			return jsonOk(
-				await fetchTraktPaginated(
-					paginatedConfig.path,
-					paginatedConfig.mediaKey,
-				),
+				items,
+				truncated ? { "Cache-Control": "no-store" } : undefined,
 			);
 		}
 
